@@ -1,0 +1,37 @@
+CARA MENJALANKAN DI BROWSER (pygbag)
+====================================
+Folder ini:  main.py (program)  +  fonts/ (font bawaan, wajib ikut)
+
+1) Pasang pygbag (sekali saja):
+     py -m pip install pygbag
+
+2) Coba dulu di laptop (buka http://localhost:8000 di Chrome):
+     py -m pygbag mila_web
+   Klik/ketuk layar sekali untuk mulai. Tekan Ctrl+C di terminal untuk berhenti.
+
+3) Buat paket untuk diunggah:
+     py -m pygbag --build --archive mila_web
+   Hasil: mila_web/build/web/        (index.html, mila_web.apk, favicon.png)
+          mila_web/build/web.zip     (untuk itch.io)
+
+PILIHAN A - itch.io (paling mudah, gratis)
+  - Daftar di itch.io -> "Upload new project"
+  - Kind of project: HTML
+  - Upload: mila_web/build/web.zip -> centang "This file will be played in the browser"
+  - Viewport: 540 x 960, centang "Mobile friendly" dan "Fullscreen button"
+  - Visibility: Public (atau Restricted + password kalau mau privat) -> Save
+  - Link: https://<username>.itch.io/<nama-proyek>
+
+PILIHAN B - GitHub Pages
+  - Buat repo baru (misal: untuk-mila), unggah ISI folder mila_web/build/web/ ke repo
+  - Settings -> Pages -> Source: Deploy from a branch -> main / (root) -> Save
+  - Link: https://<username-github>.github.io/untuk-mila/
+
+PILIHAN C - Firebase Hosting
+  - firebase init hosting  -> public directory: mila_web/build/web  -> single-page app: No
+  - firebase deploy
+
+Catatan:
+  - Pemuatan pertama agak lama (mengunduh Python + numpy ke browser).
+  - Setiap mengubah main.py, ulangi langkah 3 lalu unggah ulang.
+  - Jangan beri nama file berakhiran "-pygbag.*" (dipakai internal oleh pygbag).

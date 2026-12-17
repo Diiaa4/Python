@@ -1,14 +1,27 @@
+# /// script
+# dependencies = [
+#   "numpy",
+# ]
+# ///
+"""Buket lily ASCII + kupu-kupu + pesan. Jalan di desktop (python lily_bouquet.py) dan di browser (pygbag)."""
 from __future__ import annotations
 
+import numpy as np          # pygbag: numpy harus di-import paling awal
+import pygame
+
 import argparse
+import asyncio
 import math
 import os
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import numpy as np
-import pygame
+WEB = sys.platform == "emscripten"                  # True saat jalan di browser lewat pygbag
+WEB_SCALE = 0.5                                     # kanvas web lebih kecil (540x960) supaya ringan
+FONT_DIR = Path(__file__).resolve().parent / "fonts"
+MONO_FILE, SCRIPT_FILE = "DejaVuSansMono-Bold.ttf", "DejaVuSerif-BoldItalic.ttf"
 
 
 WIDTH, HEIGHT = 1080, 1920
@@ -72,47 +85,47 @@ RIBBON_LIGHT, RIBBON_DARK = (255, 236, 226), (176, 120, 124)
 MORPHO_LIGHT, MORPHO_BLUE, MORPHO_EDGE = (120, 222, 255), (26, 120, 246), (22, 34, 84)
 DUST_COLOR = (150, 226, 255)
 
-USERNAME = "from who loves you"
+USERNAME = "Aldiana Putra To Someone"
 HUD_SIZE = 25
 HUD_MARGIN = 56
-HUD_COLOR = (255, 214, 232)     
-HUD_DIM = (172, 104, 138)     
-NAME_TEXT = "MILA"          
-NAME_SIZE = 230           
-NAME_MAX_WIDTH = 0.84   
+HUD_COLOR = (255, 214, 232)     # senada dengan putih-merah muda lily
+HUD_DIM = (172, 104, 138)       # rose redup
+NAME_TEXT = "MILA"           # ganti dengan nama kamu
+NAME_SIZE = 230             # ukuran huruf (px pada kanvas 1080 lebar); besar agar terbaca sebagai huruf-kode
+NAME_MAX_WIDTH = 0.84       # maks lebar teks, pecahan dari lebar kanvas
 NAME_FONT_NAMES = ("georgia,palatinolinotype,bookantiqua,cambria,timesnewroman,"
-                   "dejavuserif,liberationserif,notoserif")  
-NAME_TOP, NAME_BOTTOM = LILY_WHITE, LILY_PINK          
-NAME_EDGE = LILY_DEEP                                   
-NAME_GLOW = (214, 14, 100)                                 
-NAME_SPARK = (255, 214, 232)                         
-NAME_FRECKLES = 0.035      
-NAME_TRAIL = 0.06          
-NAME_APPEAR = 0.75         
-NAME_BAND = 0.10           
-NAME_START, NAME_DEADLINE = 0.20, 0.85  
-NAME_LIFT = 0.012          
+                   "dejavuserif,liberationserif,notoserif")   # serif tebal miring, tetap anggun di grid
+NAME_TOP, NAME_BOTTOM = LILY_WHITE, LILY_PINK              # gradien huruf = warna kelopak lily
+NAME_EDGE = LILY_DEEP                                      # tepi huruf = merah muda tua lily
+NAME_GLOW = (214, 14, 100)                                 # halo redup di sekitar huruf
+NAME_SPARK = (255, 214, 232)                               # kilau embun
+NAME_FRECKLES = 0.035       # bintik lily di dalam huruf (pecahan sel)
+NAME_TRAIL = 0.06           # huruf mulai muncul setelah kupu-kupu lewat sejauh ini (pecahan lebar)
+NAME_APPEAR = 0.75          # detik tiap bagian huruf memudar masuk setelah dilewati
+NAME_BAND = 0.10            # kupu-kupu dianggap melintasi nama jika sedekat ini secara vertikal (pecahan tinggi)
+NAME_START, NAME_DEADLINE = 0.20, 0.85   # jendela waktu (pecahan loop pertama); lewat batas -> nama tetap dimunculkan
+NAME_LIFT = 0.012           # geser teks ke atas (pecahan tinggi), supaya di atas buket
 
-MESSAGE_TEXT = "HIHU"       
-MESSAGE_SIZE = 0.30        
-MESSAGE_EMOJI = True      
+MESSAGE_TEXT = "HIHU"        # isi pesan, ditampilkan di tengah kertas
+MESSAGE_SIZE = 0.30         # tinggi huruf, pecahan lebar kertas
+MESSAGE_EMOJI = True        # emot melet di bawah teks
 HINT_HOLD = "tekan lama buket untuk membuka pesan"
 HINT_SWIPE = "geser ke atas untuk membuka pesan"
 HINT_TAP = "ketuk kertas untuk membuka"
 HINT_CLOSE = "ketuk di luar kertas untuk menutup"
 HINT_SIZE = 27
-HINT_Y = 0.84             
-HOLD_SECONDS = 0.6         
-SWIPE_DISTANCE = 0.08      
-DRAG_TURN = 3.4            
-DRAG_TILT = 70.0           
+HINT_Y = 0.84               # posisi petunjuk (pecahan tinggi), di atas HUD
+HOLD_SECONDS = 0.6          # lama tekan untuk memunculkan ikon pesan
+SWIPE_DISTANCE = 0.08       # jarak geser ke atas (pecahan tinggi)
+DRAG_TURN = 3.4             # radian putaran per satu lebar layar digeser
+DRAG_TILT = 70.0            # derajat kemiringan per satu tinggi layar digeser
 ENVELOPE_WIDTH, ENVELOPE_Y = 0.56, 0.50
-PAPER_WIDTH, PAPER_ASPECT, PAPER_Y = 0.78, 1.30, 0.508   
+PAPER_WIDTH, PAPER_ASPECT, PAPER_Y = 0.78, 1.30, 0.508   # muat di antara nama dan petunjuk
 RISE_SECONDS, UNFOLD_SECONDS, CLOSE_SECONDS = 2.1, 2.0, 1.3
 FONT_NAMES = "consolas,jetbrainsmono,couriernew,dejavusansmono,menlo,monospace"
 
 
-PAPER_GLYPH = "\x01"       
+PAPER_GLYPH = "\x01"        # glyph khusus untuk permukaan kertas pesan
 EMPTY_M, LILY_M, STAMEN_M, ROSE_M, LEAF_M, PAPER_M, RIBBON_M, WING_M, DEW_M, NAME_M, MAIL_M = range(11)
 TOKENS = (
     (" ", " ", " "),
@@ -125,12 +138,12 @@ TOKENS = (
     ("\\/", "fly()", "morpho{}"),
     ("o", "o", "@"),
     (".:", "<3", NAME_TEXT.lower() + "<3"),
-    ("=-", "mail()", PAPER_GLYPH),     
+    ("=-", "mail()", PAPER_GLYPH),     # kertas pesan: sel terang bertekstur titik, tanpa tulisan
 )
 BOUQUET_MATERIALS = (LILY_M, STAMEN_M, ROSE_M, LEAF_M, PAPER_M, RIBBON_M, DEW_M)
 
 TAU = math.tau
-WORKERS = min(5, os.cpu_count() or 1)
+WORKERS = 1 if WEB else min(5, os.cpu_count() or 1)   # browser: tanpa thread
 POINTS_PER_WORKER = 30000
 PAPER_GRAIN = 1.5
 GOLDEN = math.pi * (3.0 - math.sqrt(5.0))
@@ -715,7 +728,7 @@ class Scene:
         self.chunk_center, self.chunk_axis = (np.array(a, np.float32) for a in (centers, axes))
         self.chunk_radius, self.chunk_hidden = np.array(radii), np.array(hidden)
         self.chunk_paper = self.material[np.array(self.chunk_start)] == PAPER_M
-        self.pool = ThreadPoolExecutor(WORKERS)
+        self.pool = ThreadPoolExecutor(WORKERS) if WORKERS > 1 else None
         self.detail = 1.0
         self.hero = self.lilies.origins[CLOSEUP_LILY] + self.lilies.frames[CLOSEUP_LILY, 1] * 0.45
         self.intro = Intro((width, height), *self._intro_plan(), self._trail(), INTRO_DOTS)
@@ -1056,8 +1069,15 @@ class Message:
             self.go(self.ENDS[self.state][1])
 
 
+def font_file(names: str, bundled: str, **style) -> str | None:
+    """Font sistem di desktop; font bawaan folder fonts/ di browser (atau bila font sistem tidak ada)."""
+    local = FONT_DIR / bundled
+    path = None if WEB else pygame.font.match_font(names, **style)
+    return path or (str(local) if local.exists() else None)
+
+
 def load_font(size: int, bold: bool = False) -> pygame.font.Font:
-    return pygame.font.Font(pygame.font.match_font(FONT_NAMES, bold=bold), size)
+    return pygame.font.Font(font_file(FONT_NAMES, MONO_FILE, bold=bold), size)
 
 
 class Painter:
@@ -1081,7 +1101,7 @@ class Painter:
         self._build_letter()
 
     def _name_font(self, size: int) -> pygame.font.Font:
-        path = pygame.font.match_font(NAME_FONT_NAMES, bold=True, italic=True)
+        path = font_file(NAME_FONT_NAMES, SCRIPT_FILE, bold=True, italic=True)
         font = pygame.font.Font(path, size)
         if not path:
             font.set_bold(True)
@@ -1604,10 +1624,18 @@ def present(window: pygame.Surface, canvas: pygame.Surface, size: tuple[int, int
     pygame.display.flip()
 
 
-def run_interactive(width: int, height: int) -> None:
-    window = open_window(width, height)
+async def run_interactive(width: int, height: int) -> None:
+    if WEB:
+        window = pygame.display.set_mode((width, height))       # browser menskalakan kanvas sendiri
+    else:
+        window = open_window(width, height)
     title = Path(__file__).name
     pygame.display.set_caption(title)
+    window.fill(BACKGROUND)                                     # layar "memuat" selama buket dibangun
+    note = load_font(max(12, round(HINT_SIZE * width / WIDTH)), True).render("memuat buket...", True, HUD_DIM)
+    window.blit(note, note.get_rect(center=(window.get_width() // 2, window.get_height() // 2)))
+    pygame.display.flip()
+    await asyncio.sleep(0)
     painter = Painter(*fit_size(window, width, height))
     export_painter: Painter | None = None
     clock = pygame.time.Clock()
@@ -1620,28 +1648,40 @@ def run_interactive(width: int, height: int) -> None:
         w, h = window.get_size()
         size = fit_size(window, width, height)
         return pos[0] - (w - size[0]) // 2, pos[1] - (h - size[1]) // 2
-    clock.tick()
 
+    def finger(event):
+        w, h = window.get_size()
+        return to_canvas((event.x * w, event.y * h))
+
+    clock.tick()
     while True:
         for event in pygame.event.get():
             escape = event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE
             if escape and exporter is None and ui.active:
                 ui.close()
                 continue
-            if exporter is None and getattr(event, "button", 1) == 1:
-                if event.type == pygame.MOUSEBUTTONDOWN:
-                    ui.press(to_canvas(event.pos), painter)
-                elif event.type == pygame.MOUSEMOTION:
-                    ui.move(to_canvas(event.pos), painter)
-                elif event.type == pygame.MOUSEBUTTONUP:
-                    ui.release(to_canvas(event.pos), painter)
-            if event.type == pygame.QUIT or (escape and exporter is None):
+            if exporter is None:
+                from_touch = getattr(event, "touch", False)          # sentuhan ditangani lewat FINGER*
+                if event.type == pygame.FINGERDOWN:
+                    ui.press(finger(event), painter)
+                elif event.type == pygame.FINGERMOTION:
+                    ui.move(finger(event), painter)
+                elif event.type == pygame.FINGERUP:
+                    ui.release(finger(event), painter)
+                elif not from_touch and getattr(event, "button", 1) == 1:
+                    if event.type == pygame.MOUSEBUTTONDOWN:
+                        ui.press(to_canvas(event.pos), painter)
+                    elif event.type == pygame.MOUSEMOTION:
+                        ui.move(to_canvas(event.pos), painter)
+                    elif event.type == pygame.MOUSEBUTTONUP:
+                        ui.release(to_canvas(event.pos), painter)
+            if event.type == pygame.QUIT or (escape and exporter is None and not WEB):
                 if exporter:
                     exporter.cancel()
                 return
             if event.type != pygame.KEYDOWN:
                 continue
-            if escape:
+            if escape and exporter:
                 exporter.cancel()
                 exporter = None
                 pygame.display.set_caption(f"{title} - kayıt iptal edildi")
@@ -1650,7 +1690,7 @@ def run_interactive(width: int, height: int) -> None:
                     paused = not paused
                 elif event.key == pygame.K_r:
                     seconds = 0.0
-                elif event.key == pygame.K_s:
+                elif event.key == pygame.K_s and not WEB:
                     exporter = start_export("social" if event.mod & pygame.KMOD_SHIFT else "lossless")
                     if exporter is None:
                         pygame.display.set_caption(f"{title} - kayıt başlatılamadı (terminale bakın)")
@@ -1666,10 +1706,11 @@ def run_interactive(width: int, height: int) -> None:
                 exporter = None
             present(window, export_painter.canvas, size)
             clock.tick()
+            await asyncio.sleep(0)
             continue
 
         raw = min(clock.tick(FPS) / 1000.0, 0.1)
-        dt = smooth_dt = 0.8 * smooth_dt + 0.2 * raw         
+        dt = smooth_dt = 0.8 * smooth_dt + 0.2 * raw          # langkah waktu stabil -> gerak halus
         if not paused:
             seconds += dt
         if painter.size != size:
@@ -1679,6 +1720,7 @@ def run_interactive(width: int, height: int) -> None:
         canvas = painter.draw(seconds, ui)
         painter.scene.adapt(time.perf_counter() - started)
         present(window, canvas, size)
+        await asyncio.sleep(0)                                # wajib untuk browser (pygbag)
 
 
 def run_export(width: int, height: int, mode: str) -> None:
@@ -1711,10 +1753,14 @@ def main() -> None:
         if args.export:
             run_export(width, height, args.export)
         else:
-            run_interactive(width, height)
+            asyncio.run(run_interactive(width, height))
     finally:
         pygame.quit()
 
 
-if __name__ == "__main__":
+if WEB:
+    # pygbag: tanpa argparse/pygame.quit; asyncio.run tidak memblokir di browser
+    pygame.init()
+    asyncio.run(run_interactive(*(2 * round(v * WEB_SCALE / 2) for v in (WIDTH, HEIGHT))))
+elif __name__ == "__main__":
     main()
